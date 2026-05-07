@@ -1,92 +1,94 @@
-# Helix — State-Machine-Driven Workflow Orchestrator
+# Helix — 状态机驱动的工作流编排器
 
-A Claude Code skill that generates self-contained, project-level iterative development workflows. Users define their own phases and transitions; Helix wires them into a state machine and outputs a standalone workflow skill.
+一个 Claude Code skill，用于生成自包含的项目级迭代开发工作流。用户定义自己的 phase 和转移规则，Helix 将其组装成状态机，输出一个独立运行的 workflow skill。
 
-## Core Idea
+## 核心思想
 
-**Agent-driven iteration needs structure.** Without it, long-running development loops spiral — the agent forgets what it tried, repeats mistakes, and has no clear sense of progress.
+**Agent 驱动的迭代需要结构。** 没有结构，长时间的开发循环会失控——agent 忘记自己试过什么，重复犯错，没有清晰的进度感知。
 
-Helix solves this with a **state machine**:
+Helix 用**状态机**解决这个问题：
 
-- Each phase (coding, review, build, test, analysis, etc.) is a state
-- Outcomes (success, failure, etc.) drive transitions between states
-- State persists to disk, surviving session interruptions
-- Experience memory lets the agent learn across iterations
+- 每个 phase（coding、review、build、test、analysis 等）是一个状态
+- outcome（success、failure 等）驱动状态之间的转移
+- 状态持久化到磁盘，session 中断后可恢复
+- 经验记忆让 agent 跨迭代学习
 
-**Key principle: Helix builds the workflow, then gets out of the way.** The generated workflow skill is project-level and fully self-contained. At runtime, only the generated skill is loaded — not Helix itself.
+**核心原则：Helix 只负责构建工作流，构建完即退出。** 生成的 workflow skill 是项目级的、完全自包含的。运行时只加载生成的 skill，不再需要 Helix。
 
-## Architecture
+## 架构
 
 ```
-Helix (builder, user-level skill)
+Helix（构建器，用户级 skill）
   │
-  │  Interview → Define phases → Configure transitions → Generate
+  │  访谈 → 定义 phase → 配置转移规则 → 生成
   │
   ▼
-Generated Workflow Skill (project-level, standalone)
-  ├── SKILL.md              ← Lightweight dispatcher (~114 lines)
+生成的 Workflow Skill（项目级，独立运行）
+  ├── SKILL.md              ← 轻量分发器（~114 行）
   ├── references/
-  │   ├── state-machine.json     ← Phase definitions + transition rules
-  │   ├── runtime-protocol.md    ← Full protocol (loaded only on errors/recovery)
-  │   ├── distillation-protocol.md  ← Loaded only when distill:true phase completes
-  │   ├── runtime-guide.md       ← Experience memory docs + common mistakes
-  │   ├── feedback-mechanisms.md  ← Feedback mode documentation
-  │   ├── phases/                ← Per-phase instructions
-  │   └── experience/            ← Per-phase refined experience
-  ├── .workflow-state.json        ← Runtime state (project directory)
-  └── .workflow-experience.jsonl  ← Raw experience audit log (project directory)
+  │   ├── state-machine.json       ← phase 定义 + 转移规则
+  │   ├── runtime-protocol.md      ← 完整协议（仅在错误/恢复时加载）
+  │   ├── distillation-protocol.md ← 仅在 distill:true 的 phase 完成时加载
+  │   ├── runtime-guide.md         ← 经验记忆文档 + 常见错误
+  │   ├── feedback-mechanisms.md   ← 反馈模式文档
+  │   ├── phases/                  ← 每个 phase 的具体指令
+  │   └── experience/              ← 每个 phase 的精炼经验
+  ├── .workflow-state.json          ← 运行时状态（项目目录下）
+  └── .workflow-experience.jsonl    ← 原始经验审计日志（项目目录下）
 ```
 
-## Usage
+## 用法
 
-### Install
+### 安装
 
-Copy the `helix/` directory into `~/.claude/skills/helix/`.
+将 `helix/` 目录复制到 `~/.claude/skills/helix/`。
 
-### Build a Workflow
+### 构建工作流
 
-In Claude Code, working in your project directory:
+在 Claude Code 中，进入你的项目目录：
 
-> "I want to set up an iterative workflow: coding → review → build → test → analysis"
+> "我想构建一个迭代工作流：编码 → 审查 → 编译 → 测试 → 分析"
 
-Helix guides you through:
-1. Defining phases (name, description, content source)
-2. Defining transitions (what happens on success/failure/etc.)
-3. Configuring distillation (which phases trigger experience refinement)
-4. Choosing feedback mode (auto/confirm/delta)
-5. Setting completion criteria and iteration limits
+Helix 引导你完成：
+1. 定义 phase（名称、描述、内容来源）
+2. 定义转移规则（成功/失败后去哪里）
+3. 配置蒸馏（哪些 phase 触发经验精炼）
+4. 选择反馈模式（auto/confirm/delta）
+5. 设置终止条件和迭代上限
 
-Output: a project-level workflow skill at `<project>/.claude/skills/<name>/`.
+产物：项目级 workflow skill，位于 `<project>/.claude/skills/<name>/`。
 
-### Run Iterations
+### 运行迭代
 
-Load the generated workflow skill and say:
+加载生成的 workflow skill，说：
 
 > "start iteration"
 
-The agent follows the state machine autonomously. To resume after interruption:
+Agent 自主跟随状态机执行。session 中断后恢复：
 
 > "resume iteration"
 
-### Modify a Workflow
+### 修改工作流
 
-> "I want to add a review phase before testing"
+> "我想在测试前加一个 review phase"
 
-Helix reloads and modifies the existing workflow.
+Helix 重新加载并修改已有的工作流。
 
-## Example Workflow
+## 用法案例
+
+### 内核驱动开发
 
 ```json
 {
   "name": "kernel-driver-iteration",
   "phases": {
     "coding": {
-      "description": "Implement code changes",
+      "description": "实现代码修改",
       "skill_ref": "references/phases/coding.md",
       "transitions": { "done": "review" }
     },
     "review": {
-      "description": "Review code quality",
+      "description": "代码审查",
       "skill_ref": "references/phases/review.md",
       "distill": true,
       "transitions": {
@@ -95,7 +97,7 @@ Helix reloads and modifies the existing workflow.
       }
     },
     "build": {
-      "description": "Compile and build",
+      "description": "编译构建",
       "skill_ref": "references/phases/build.md",
       "transitions": {
         "success": "test",
@@ -103,7 +105,7 @@ Helix reloads and modifies the existing workflow.
       }
     },
     "test": {
-      "description": "Run tests",
+      "description": "运行测试",
       "skill_ref": "references/phases/test.md",
       "distill": true,
       "transitions": {
@@ -113,7 +115,7 @@ Helix reloads and modifies the existing workflow.
       }
     },
     "analysis": {
-      "description": "Analyze results",
+      "description": "分析结果",
       "skill_ref": "references/phases/analysis.md",
       "distill": true,
       "transitions": {
@@ -122,7 +124,7 @@ Helix reloads and modifies the existing workflow.
       }
     },
     "complete": {
-      "description": "Done",
+      "description": "迭代完成",
       "type": "terminal"
     }
   },
@@ -140,72 +142,72 @@ coding ──(done)──→ review ──(approved)──→ build ──(succe
                                      test ──(deep_fail)──→ analysis
 ```
 
-## Key Concepts
+## 关键概念
 
-### State Machine
+### 状态机
 
-Phases are states. Outcomes are transitions. The agent follows the graph deterministically — no skipping phases, no improvising outcomes.
+Phase 是状态，outcome 是转移。Agent 确定性地跟随状态图——不能跳过 phase，不能编造 outcome。
 
-### Distillation
+### 蒸馏
 
-Configurable per-phase experience refinement. When `distill: true`:
-1. **Experience distillation** — raw logs → categorized refined files
-2. **Workflow self-improvement** — detects gaps in phase instructions and proposes updates (controlled by feedback_mode)
+可配置的 per-phase 经验精炼。当 `distill: true` 时：
+1. **经验蒸馏** — 原始日志 → 分类精炼文件
+2. **工作流自改进** — 检测 phase 指令中的缺陷并提出改进建议（由 feedback_mode 控制）
 
-### Experience Memory
+### 经验记忆
 
-Two-layer system:
-- `.workflow-experience.jsonl` — write-only audit log (raw, not loaded at runtime)
-- `references/experience/{phase}.md` — per-phase refined lessons (loaded selectively)
+双层系统：
+- `.workflow-experience.jsonl` — write-only 审计日志（运行时不加载）
+- `references/experience/{phase}.md` — 每个 phase 的精炼经验（按需加载）
 
-### Separation from Superpowers
+### 与 Superpowers 的分工
 
-Helix and generated workflows are the **scheduling layer** (what phase am I in, where do I go next). Superpowers skills (TDD, debugging, verification) are the **execution layer** (how to do the work well). They complement, not compete.
+Helix 和生成的 workflow 是**调度层**（我在哪个 phase，下一步去哪）。Superpowers skills（TDD、debugging、verification）是**执行层**（如何把工作做好）。两者互补而非冲突。
 
-### Lazy-Load Design
+### 延迟加载设计
 
-The generated SKILL.md (~114 lines) embeds the full 10-step runtime loop inline. Reference files (runtime-protocol.md, distillation-protocol.md) are only loaded when needed — errors, session recovery, or distillation. Normal iterations consume only the SKILL.md footprint.
+生成的 SKILL.md（~114 行）内嵌完整的 10 步运行时循环。参考文件（runtime-protocol.md、distillation-protocol.md）仅在需要时加载——错误处理、session 恢复或蒸馏。正常迭代只消耗 SKILL.md 的上下文。
 
 ---
 
-## Version History
+## 版本历史
 
-### V1 — Initial Design
+### V1 — 初始设计
 
-**What**: State-machine orchestrator + three sub-meta-skills (dev/eva/analysis) + skill factory approach.
+**设计思路**：状态机编排器 + 三个子元 skill（dev/eva/analysis）+ skill 工厂模式。
 
-- Orchestrator interviewed the user, then delegated to sub-meta-skills to generate phase-specific skills
-- Each sub-meta-skill (dev, eva, analysis) was responsible for generating one type of phase skill
-- Output was multiple skills per project
+- 编排器访谈用户，然后委派子元 skill 生成各 phase 的 skill
+- 每个子元 skill（dev、eva、analysis）负责生成一种类型的 phase skill
+- 产物是每个项目多个 skill
 
-**Problems**:
-- Too many moving parts — three sub-meta-skills added complexity without proportional value
-- The "skill factory" pattern was over-engineered for what users actually needed
-- Users don't think in "generate a skill for each phase" — they think in "wire these phases together"
+**问题**：
+- 活动部件太多——三个子元 skill 增加了复杂度但价值不成比例
+- "skill 工厂"模式对用户实际需求来说过度工程化
+- 用户的思维模式是"把这些阶段串起来"，而不是"给每个阶段生成一个 skill"
 
-### V2 — State Machine + Experience Memory
+### V2 — 状态机 + 迭代记忆
 
-**What changed**: Eliminated sub-meta-skills. Helix became a pure state machine builder with built-in iteration memory.
+**变更**：消除子元 skill，Helix 变成纯状态机构建器，内置迭代记忆。
 
-Key changes:
-- **Eliminated sub-meta-skills** — Helix directly generates one workflow skill per project, not multiple phase skills
-- **Added iteration memory** — `experience.jsonl` (raw log) + `lessons-learned.md` (refined) to prevent repeating mistakes across 50+ iterations
-- **Added context_carry** — structured cross-phase data passing
-- **Added history trimming** — archive to prevent state file bloat
+主要变更：
+- **消除子元 skill** — Helix 直接生成每个项目一个 workflow skill，而非多个 phase skill
+- **添加迭代记忆** — `experience.jsonl`（原始日志）+ `lessons-learned.md`（精炼总结），防止 50+ 轮迭代中重复犯错
+- **添加 context_carry** — 结构化的跨 phase 数据传递
+- **添加 history 裁剪** — 归档旧记录防止状态文件膨胀
 
-**Why**: Users needed long-running iteration (50+ rounds) where the agent remembers what it tried. The sub-meta-skill architecture couldn't support this.
+**为什么改**：用户需要长时间迭代（50+ 轮），agent 需要记住自己试过什么。子元 skill 架构无法支持这种需求。
 
-### V2.1 — Distillation + Context Optimization
+### V2.1 — 蒸馏 + 上下文优化
 
-**What changed**: Made experience configurable, reduced context footprint, separated builder from runtime.
+**变更**：经验可配置、减少上下文占用、构建与运行分离。
 
-Key changes:
-- **Per-category experience files** — replaced monolithic `lessons-learned.md` with `experience/{phase}.md` files. Each phase only loads its own experience, not all categories.
-- **Write-only audit log** — `experience.jsonl` no longer loaded into context at runtime. Only consumed by distillation.
-- **Configurable distillation** — `distill: true` flag per phase, replacing the hardcoded "update at end of iteration" step. Distillation now includes workflow self-improvement (updating phase instructions based on execution gaps).
-- **Builder/runtime split** — Helix is build-only. Generated workflow skills are fully self-contained project-level skills with no dependency on Helix.
-- **Lazy-load references** — generated SKILL.md embeds the 10-step runtime loop inline. Reference files (309-line runtime-protocol, 113-line distillation-protocol) are only loaded when needed (errors, distillation, session recovery).
-- **Outcome criteria prompts** — build protocol now asks users to define how non-trivial outcomes (like `shallow_fail` vs `deep_fail`) should be distinguished.
-- **max_iterations safety net** — build protocol suggests a default cap for initial runs.
+主要变更：
+- **分类经验文件** — 用 `experience/{phase}.md` 替代单一 `lessons-learned.md`。每个 phase 只加载自己的经验，而非全部类别。
+- **write-only 审计日志** — `experience.jsonl` 运行时不再加载进上下文，仅供蒸馏环节读取。
+- **可配置蒸馏** — 每个 phase 的 `distill: true` 标志，替代硬编码的"迭代末更新经验"。蒸馏现在包含工作流自改进（根据执行中的缺陷更新 phase 指令）。
+- **构建/运行分离** — Helix 仅用于构建。生成的 workflow skill 是完全自包含的项目级 skill，运行时不依赖 Helix。
+- **延迟加载引用** — 生成的 SKILL.md 内嵌 10 步运行时循环。参考文件（309 行 runtime-protocol、113 行 distillation-protocol）仅在需要时加载（错误、蒸馏、session 恢复）。
+- **outcome 判定提示** — 构建协议现在会要求用户定义非平凡 outcome（如 `shallow_fail` vs `deep_fail`）的区分标准。
+- **max_iterations 安全网** — 构建协议建议初始运行设置默认上限。
 
-**Why**: V2's single `lessons-learned.md` wasted context (loading all categories when only one was needed). Distillation was hardcoded at end-of-iteration instead of per-phase. Generated skills depended on Helix at runtime. The 136-line SKILL.md + 309-line runtime-protocol loaded every iteration even though most content was irrelevant.
+**为什么改**：V2 的单一 `lessons-learned.md` 浪费上下文（加载所有类别但只需一个）。蒸馏硬编码在迭代末尾而非 per-phase。生成的 skill 运行时依赖 Helix。136 行 SKILL.md + 309 行 runtime-protocol 每次迭代都加载，但大部分内容与正常迭代无关。
